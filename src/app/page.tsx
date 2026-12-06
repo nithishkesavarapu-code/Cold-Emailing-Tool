@@ -25,6 +25,16 @@ interface WorkspacePayload {
   rankedMatches: RankedFounderMatch[];
 }
 
+const STORAGE_KEY = "cet_workspace_v1";
+
+function saveClientWorkspace(workspace: WorkspaceState) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<AppTab>("background");
   const [data, setData] = useState<WorkspacePayload | null>(null);
@@ -36,7 +46,31 @@ export default function HomePage() {
   const fetchWorkspace = useCallback(async () => {
     try {
       const res = await fetch("/api/workspace", { cache: "no-store" });
-      const json = (await res.json()) as WorkspacePayload;
+      let json = (await res.json()) as WorkspacePayload;
+
+      // On stateless serverless hosts (e.g. Vercel), rehydrate from browser storage if container is cold
+      try {
+        const savedRaw = localStorage.getItem(STORAGE_KEY);
+        const serverIsFresh =
+          !json.workspace.candidate.hasBackground &&
+          Object.keys(json.workspace.outreach).length === 0;
+        if (savedRaw && serverIsFresh) {
+          const saved = JSON.parse(savedRaw) as WorkspaceState;
+          if (saved.candidate?.hasBackground || Object.keys(saved.outreach || {}).length > 0) {
+            const syncRes = await fetch("/api/workspace", {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(saved),
+            });
+            if (syncRes.ok) {
+              json = (await syncRes.json()) as WorkspacePayload;
+            }
+          }
+        }
+      } catch {
+        // ignore invalid localStorage data
+      }
+
       setData(json);
       setSelectedFounderId((prev) => prev || json.rankedMatches[0]?.founder.id || "");
     } finally {
@@ -57,6 +91,7 @@ export default function HomePage() {
     const json = (await res.json()) as WorkspacePayload;
     if (!res.ok) throw new Error("Could not save candidate");
     setData(json);
+    saveClientWorkspace(json.workspace);
     if (json.rankedMatches[0]) {
       setSelectedFounderId(json.rankedMatches[0].founder.id);
     }
@@ -69,10 +104,18 @@ export default function HomePage() {
       body: JSON.stringify({ customTemplate }),
     });
     const json = (await res.json()) as WorkspacePayload;
-    if (res.ok) setData(json);
+    if (res.ok) {
+      setData(json);
+      saveClientWorkspace(json.workspace);
+    }
   };
 
   const handleResetDemo = async () => {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
     const res = await fetch("/api/workspace", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -95,33 +138,29 @@ export default function HomePage() {
   };
 
   const handleDraftGenerated = (draft: EmailDraft, outreachRecord: OutreachRecord) => {
-    setData((prev) =>
-      prev
-        ? {
-            ...prev,
-            workspace: {
-              ...prev.workspace,
-              drafts: { ...prev.workspace.drafts, [draft.founderId]: draft },
-              outreach: { ...prev.workspace.outreach, [draft.founderId]: outreachRecord },
-            },
-          }
-        : prev
-    );
+    setData((prev) => {
+      if (!prev) return prev;
+      const nextWorkspace = {
+        ...prev.workspace,
+        drafts: { ...prev.workspace.drafts, [draft.founderId]: draft },
+        outreach: { ...prev.workspace.outreach, [draft.founderId]: outreachRecord },
+      };
+      saveClientWorkspace(nextWorkspace);
+      return { ...prev, workspace: nextWorkspace };
+    });
   };
 
   const handleTestSent = (outreachRecord: OutreachRecord, draft: EmailDraft) => {
-    setData((prev) =>
-      prev
-        ? {
-            ...prev,
-            workspace: {
-              ...prev.workspace,
-              drafts: { ...prev.workspace.drafts, [draft.founderId]: draft },
-              outreach: { ...prev.workspace.outreach, [draft.founderId]: outreachRecord },
-            },
-          }
-        : prev
-    );
+    setData((prev) => {
+      if (!prev) return prev;
+      const nextWorkspace = {
+        ...prev.workspace,
+        drafts: { ...prev.workspace.drafts, [draft.founderId]: draft },
+        outreach: { ...prev.workspace.outreach, [draft.founderId]: outreachRecord },
+      };
+      saveClientWorkspace(nextWorkspace);
+      return { ...prev, workspace: nextWorkspace };
+    });
   };
 
   const handleUpdateOutreach = async (
@@ -135,17 +174,15 @@ export default function HomePage() {
     });
     const json = await res.json();
     if (res.ok && json.outreach) {
-      setData((prev) =>
-        prev
-          ? {
-              ...prev,
-              workspace: {
-                ...prev.workspace,
-                outreach: { ...prev.workspace.outreach, [founderId]: json.outreach },
-              },
-            }
-          : prev
-      );
+      setData((prev) => {
+        if (!prev) return prev;
+        const nextWorkspace = {
+          ...prev.workspace,
+          outreach: { ...prev.workspace.outreach, [founderId]: json.outreach },
+        };
+        saveClientWorkspace(nextWorkspace);
+        return { ...prev, workspace: nextWorkspace };
+      });
     }
   };
 
@@ -153,7 +190,11 @@ export default function HomePage() {
     const res = await fetch("/api/draft", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ founderId, templateKey }),
+      body: JSON.stringify({
+        founderId,
+        templateKey,
+        candidateOverride: data?.workspace.candidate,
+      }),
     });
     const json = await res.json();
     if (res.ok && json.draft) {

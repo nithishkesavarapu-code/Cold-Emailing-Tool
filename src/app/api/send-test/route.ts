@@ -11,6 +11,7 @@ export async function POST(request: Request) {
       recipientTestEmail: string;
       subject: string;
       emailBody: string;
+      senderName?: string;
       attachmentName?: string;
       mode?: "ethereal" | "smtp";
     };
@@ -90,7 +91,8 @@ ${body.attachmentName ? `Attached CV: ${body.attachmentName}` : ""}`;
           pass: testAccount.pass,
         },
       });
-      const senderLabel = workspace.candidate.fullName.trim() || "CET Candidate";
+      const senderLabel =
+        body.senderName?.trim() || workspace.candidate.fullName.trim() || "CET Candidate";
       const info = await transporter.sendMail({
         from: `"${senderLabel} (Test)" <${testAccount.user}>`,
         to: testRecipient,

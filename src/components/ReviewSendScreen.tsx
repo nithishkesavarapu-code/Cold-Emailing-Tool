@@ -193,6 +193,7 @@ export function ReviewSendScreen({
           recipientTestEmail: testEmail,
           subject,
           emailBody: body,
+          senderName: candidate.fullName,
           attachmentName:
             candidate.resumeFileName || `${candidate.fullName.replace(/\s+/g, "_")}_Resume.pdf`,
           mode: "ethereal",
