@@ -41,8 +41,8 @@ A full-stack, zero-API-key cold-emailing tool inspired by [Mapped](https://mpped
 ## Local Setup
 
 ```bash
-git clone <your-repo-url>
-cd <repo-folder>
+git clone https://github.com/nithishkesavarapu-code/Cold-Emailing-Tool.git
+cd Cold-Emailing-Tool
 npm install
 npm run dev
 ```
@@ -65,8 +65,3 @@ npm run build
 ```
 
 ---
-
-## Additional Documentation
-
-- [METHODOLOGY.md](./METHODOLOGY.md) — Full write-up covering Approach, Data Sourcing, Email-Finding Method & Cost per 1,000 Founders, Matching/Personalisation, AI Tools Used, Architecture, Costs, Trade-offs, and Future Vision.
-- [SUBMISSION_ANSWERS.md](./SUBMISSION_ANSWERS.md) — Structured answers mapped to the submission form.
